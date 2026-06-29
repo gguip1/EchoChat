@@ -1,50 +1,147 @@
 # EchoChat
 
-EOChat는 카카오톡 대화 로그를 기반으로 특정 화자의 대화 스타일을 분석하고, 해당 화체를 모방하여 자연스러운 대화를 생성하는 챗봇 프로젝트입니다.
+EchoChat is a local KakaoTalk style-validation spike. It parses a 1:1 KakaoTalk export, builds `me -> target` turn pairs, extracts a compact style profile, retrieves similar examples, and generates an HTML replay report with local or API-backed LLM providers.
 
-## 특징
-- **대화 로그 전처리**: 날짜 및 메시지 포맷을 파싱하여 구조화된 데이터로 변환합니다.
-- **스타일 분석**: 자주 사용하는 단어, 표현, 평균 문장 길이를 분석합니다.
-- **대화 생성**: 분석된 스타일을 유지하면서 사용자의 입력에 맞춰 답변을 생성합니다.
-- **데모 제공**: CLI와 Streamlit 기반 데모를 제공합니다.
+The current maintained path is the spike CLI in `scripts/spike.py`. The older Streamlit/demo files are legacy.
 
-## 사용 방법
+## Install
 
-### 사전 준비
-1. [Ollama](https://ollama.ai/)를 설치합니다.
-2. 터미널에서 Llama 모델을 다운로드합니다:
-   ```bash
-   ollama pull llama3.1:8b
-   ```
-
-### CLI 데모
-1. 텍스트 파일로 카카오톡 대화 내역을 준비합니다.
-2. 터미널에서 아래 명령어를 실행합니다:
-   ```
-   python demo_cli.py --file_path /path/to/chat.txt
-   ```
-3. 출력되는 목록에서 대화할 화자의 번호와 대화 기록 길이를 입력합니다.
-4. 대화가 시작됩니다.
-
-### 웹 데모 (Streamlit)
-1. 웹 브라우저에서 데모를 실행하려면 아래 명령어를 실행하세요:
-   ```
-   streamlit run demo.py
-   ```
-2. 사이드바에서 사용자 이름을 입력하고, 대화 내역 파일을 업로드한 후 대화할 화자를 선택합니다.
-3. 챗봇과의 대화를 시작합니다.
-
-> **참고**: 이 프로젝트는 llama3.1:8b 모델을 사용하여 개발 및 테스트되었습니다. 다른 Ollama 모델을 사용할 경우 성능이 달라질 수 있습니다.
-
-## 설치
-필요한 패키지는 [requirements.txt](requirements.txt)를 참고하여 설치합니다:
-```
+```bash
 pip install -r requirements.txt
 ```
 
-## 프로젝트 구조
-- `/utils`: 데이터 전처리 및 챗봇 관련 유틸리티 모듈
-- `/demo_cli.py`: CLI 기반 데모 실행 파일
-- `/demo.py`: Streamlit을 이용한 웹 데모 실행 파일
+## Quick Start
 
+For the checked-in sample fixture:
 
+```bash
+python scripts/chat.py --file tests/fixtures/kakao_sample_ko.txt --me "Me" --target "Friend"
+```
+
+For a real KakaoTalk export:
+
+```powershell
+python scripts/chat.py `
+  --file "data\KakaoTalk_20260524_0106_02_524_이강민.txt" `
+  --me "기용" `
+  --target "이강민"
+```
+
+If your environment's `pip.exe` launcher is broken, use the venv Python directly:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/chat.py `
+  --file "data\KakaoTalk_20260524_0106_02_524_이강민.txt" `
+  --me "기용" `
+  --target "이강민" `
+  --debug
+```
+
+`--debug` prints the selected provider/model, retrieval confidence, examples, prompt size, raw reply, and quality flags. Use `--debug-prompt` only when you also need to inspect the full prompt.
+
+## LLM Providers
+
+EchoChat selects the LLM provider with `LLM_PROVIDER`.
+
+- `ollama`: default provider
+- `upstage`: Upstage Chat API provider
+
+If `LLM_PROVIDER` is not set, EchoChat uses Ollama.
+
+### Ollama
+
+Install Ollama and pull the models you want to compare:
+
+```bash
+ollama pull qwen3.5:9b
+ollama pull gemma4:e4b
+```
+
+PowerShell:
+
+```powershell
+$env:LLM_PROVIDER="ollama"
+```
+
+Run:
+
+```bash
+python scripts/spike.py --file tests/fixtures/kakao_sample_ko.txt --me "Me" --target "Friend" --sample-size 3
+```
+
+You can override model names:
+
+```bash
+python scripts/spike.py --file chat.txt --me "Me" --target "Friend" --models qwen3.5:9b gemma4:e4b
+```
+
+### Upstage
+
+Create an API key in Upstage Console, then set environment variables. The provider uses `https://api.upstage.ai/v1` as the API base URL.
+
+PowerShell:
+
+```powershell
+$env:LLM_PROVIDER="upstage"
+$env:UPSTAGE_API_KEY="your_api_key"
+$env:UPSTAGE_MODEL="solar-mini"
+```
+
+`UPSTAGE_MODEL` is optional. If it is not set, EchoChat uses `solar-pro3`.
+
+Run:
+
+```bash
+python scripts/spike.py --file tests/fixtures/kakao_sample_ko.txt --me "Me" --target "Friend" --sample-size 3
+```
+
+When `LLM_PROVIDER=upstage` and `--models` is omitted, the spike uses `UPSTAGE_MODEL` as the single comparison model. If you pass `--models`, those names are used as the model list.
+
+Do not commit API keys. `.env` is ignored by git, and API keys are not printed in errors or reports.
+
+## Chat CLI
+
+Use `scripts/chat.py` when you want to actually chat in the terminal. It uses the same parser, style profile, retriever, prompt builder, and selected LLM provider as the spike, but it does not generate a replay report.
+
+```bash
+python scripts/chat.py --file chat.txt --me "Me" --target "Friend"
+```
+
+With the sample fixture:
+
+```bash
+python scripts/chat.py --file tests/fixtures/kakao_sample_ko.txt --me "Me" --target "Friend"
+```
+
+The CLI reads `LLM_PROVIDER`, `UPSTAGE_API_KEY`, and `UPSTAGE_MODEL` from the environment or `.env`. Use `--model` to override the provider default for one chat session:
+
+```bash
+python scripts/chat.py --file chat.txt --me "Me" --target "Friend" --model solar-mini
+```
+
+Enter an empty line or press `Ctrl+C` to stop.
+
+## Output
+
+The spike writes an HTML report under `reports/` by default:
+
+```text
+reports/run-YYYYMMDD-HHMM.html
+```
+
+Use `--output` to choose a path:
+
+```bash
+python scripts/spike.py --file chat.txt --me "Me" --target "Friend" --output reports/my-run.html
+```
+
+## Project Structure
+
+- `echochat/kakao_parser.py`: KakaoTalk export parsing and filtering
+- `echochat/turns.py`: 1:1 turn-pair construction
+- `echochat/features/`: style profile extraction
+- `echochat/retrieval/`: TF-IDF example retrieval
+- `echochat/generation/`: prompt building, providers, and quality checks
+- `echochat/evaluation/`: replay and HTML report rendering
+- `scripts/chat.py`: terminal chat CLI
+- `scripts/spike.py`: local CLI orchestration
